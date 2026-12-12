@@ -28,7 +28,7 @@ DIGIT_RE = re.compile(r'\d')
 WORD_RE = re.compile(r'\b(' + '|'.join(NUMBER_WORDS.keys()) + r')\b', re.IGNORECASE)
 
 # Regex for proper name: capitalised word that does NOT follow .!? followed by space
-# Uses negative lookbehind same as detect.py
+# Within a line, uses negative lookbehind same as detect.py
 PROPER_RE = re.compile(r'(?<![.!?]\s)([A-Z][a-zA-Z0-9]+)')
 
 
@@ -44,7 +44,7 @@ def count_concrete(line, prev_ended_with_sentence=False):
     Returns the count of concrete markers found:
     - Digits
     - Spoken number words
-    - Proper names (capitalised words not after sentence endings)
+    - Proper names (capitalised words not after .!?)
     """
     count = 0
 
@@ -66,9 +66,11 @@ def count_concrete(line, prev_ended_with_sentence=False):
     for m in matches:
         # If the previous line ended with a sentence and this match is at the
         # start of the line, it's a sentence continuation, not a proper name
-        if prev_ended_with_sentence and m == line.lstrip()[0:len(m)]:
-            # It's a capitalised word at start of line after sentence ending - skip
-            continue
+        if prev_ended_with_sentence:
+            lstripped = line.lstrip()
+            if m == lstripped[:len(m)]:
+                # It's a capitalised word at start of line after sentence ending - skip
+                continue
         has_proper_name = True
         break
 
@@ -76,6 +78,44 @@ def count_concrete(line, prev_ended_with_sentence=False):
         count += 1
 
     return count
+
+
+def _find_markers(line, prev_ended_with_sentence=False):
+    """Find which concrete markers are present in a line.
+
+    Args:
+        line: The text line to analyze
+        prev_ended_with_sentence: If True, the previous line ended with ., !, or ?
+            Affects proper name detection same as count_concrete.
+
+    Returns list of marker strings found in the line.
+    """
+    markers = []
+
+    # Check for digits
+    if DIGIT_RE.search(line):
+        markers.append("digit")
+
+    # Check for spoken number words (case-insensitive)
+    if WORD_RE.search(line):
+        markers.append("number_word")
+
+    # Check for proper names (capitalised words not after .!?)
+    # Same logic as count_concrete - skip if at start of line after sentence ending
+    has_proper_name = False
+    matches = PROPER_RE.findall(line)
+    for m in matches:
+        if prev_ended_with_sentence:
+            lstripped = line.lstrip()
+            if m == lstripped[:len(m)]:
+                continue
+        has_proper_name = True
+        break
+
+    if has_proper_name:
+        markers.append("proper_name")
+
+    return markers
 
 
 def detect_beats(text):
@@ -101,7 +141,7 @@ def detect_beats(text):
             "beat": i,
             "line": line,
             "concrete": concrete,
-            "concrete_markers": [m for m in _find_markers(line) if m]
+            "concrete_markers": _find_markers(line, prev_ended_with_sentence)
         })
 
         # Update: did this line end with ., !, or ?
@@ -117,25 +157,6 @@ def detect_beats(text):
         "concrete_markers": concrete_total,
         "total_lines": len(lines),
     }
-
-
-def _find_markers(line):
-    """Find which concrete markers are present in a line."""
-    markers = []
-
-    # Check for digits
-    if DIGIT_RE.search(line):
-        markers.append("digit")
-
-    # Check for spoken number words (case-insensitive)
-    if WORD_RE.search(line):
-        markers.append("number_word")
-
-    # Check for proper names (capitalised words not after .!?)
-    if PROPER_RE.search(line):
-        markers.append("proper_name")
-
-    return markers
 
 
 def main():
