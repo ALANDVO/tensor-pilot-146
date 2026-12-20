@@ -1,0 +1,3 @@
+This is a line. Never mind the rest.
+Another plain line here.
+Third line with nothing. Still nothing.
