@@ -2,7 +2,7 @@
 """
 Fixed beats.py - Beat counter for Instagram Reel hook scoring.
 
-Fix: Proper name detection now correctly handles capitalised words 
+Fix: Proper name detection now correctly handles capitalised words
 that start new sentences after ., !, or ? within the same line.
 """
 
@@ -44,6 +44,28 @@ def _line_ends_with_sentence(line):
     return stripped.endswith(('.', '!', '?'))
 
 
+def _starts_new_sentence_after_dot_space(line, word):
+    """Check if a capitalised word starts a new sentence after . @end of line segment.
+    
+    A word starts a new sentence if it follows '. ' (period + space) somewhere
+    before it in the line. This distinguishes sentence-starting capitalised words
+    from proper names embedded in the middle of a sentence.
+    """
+    pos = line.find(word)
+    if pos <= 0:
+        return False  # Word is at or before start of line
+    
+    # Check the character immediately before the word
+    char_before = line[pos - 1]
+    
+    # If the character before the word is a space, and the character before that is .,
+    # then the word follows '. ' and starts a new sentence
+    if char_before == ' ' and pos >= 2 and line[pos - 2] == '.':
+        return True
+    
+    return False
+
+
 def count_concrete(line, prev_ended_with_sentence=False):
     """Count the number of concrete markers in a line.
 
@@ -73,6 +95,7 @@ def count_concrete(line, prev_ended_with_sentence=False):
     # that starts a new sentence after a period/exclamation/question
     # If the previous line ended with a sentence, we skip a capitalised word
     # at the start of this line since it's just a sentence continuation
+    # Additionally, we check within the line if a capitalised word follows . @end of sentence
     has_proper_name = False
     matches = PROPER_RE.findall(line)
     for m in matches:
@@ -85,8 +108,6 @@ def count_concrete(line, prev_ended_with_sentence=False):
             # A capitalised word at the start of a line that ends with .!? 
             # suggests it's starting a new sentence, not a proper name
             # However, we need to check the context more carefully
-            # If the capitalised word itself starts after . ! or ? within the line,
-            # it's a new sentence continuation
             pass  # The PROPER_RE lookbehind already handles most cases
         
         # If prev_ended_with_sentence and match is at start of line, skip
@@ -95,6 +116,13 @@ def count_concrete(line, prev_ended_with_sentence=False):
             if m == lstripped[:len(m)]:
                 # It's a capitalised word at start of line after sentence ending - skip
                 continue
+        
+        # NEW: Check if the capitalised word follows .  within the line
+        # This handles the case where a capitalised word starts a new sentence
+        # after .  within the same line (e.g., "Now" in "Proposals took forever. Now...")
+        if _starts_new_sentence_after_dot_space(line, m):
+            # This word starts a new sentence after . , not a proper name
+            continue
         
         has_proper_name = True
         break
@@ -134,6 +162,10 @@ def _find_markers(line, prev_ended_with_sentence=False):
             lstripped = line.lstrip()
             if m == lstripped[:len(m)]:
                 continue
+        # NEW: Check if the capitalised word follows .  within the line
+        if _starts_new_sentence_after_dot_space(line, m):
+            # This word starts a new sentence after . , not a proper name
+            continue
         has_proper_name = True
         break
 
